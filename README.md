@@ -1,4 +1,130 @@
-# VIctory on an RX 7900 XTX
+# VIctory: cool_fox for NVIDIA
+
+This is [cool_fox](https://github.com/junikka/cool_fox), codec_d's Windows
+build of VIctory, with fixes and settings for **NVIDIA graphics cards**.
+
+**This repository contains no game files, code or assets.** You need your own
+copy of the game. This project is not affiliated with or endorsed by the
+game's developer or publisher.
+
+## What is added to cool_fox
+
+- **NVIDIA fixes** by Massive-Adrian, taken from
+  [soldsawn/victory-nvidia-8gb](https://github.com/soldsawn/victory-nvidia-8gb).
+  NVIDIA cards run shaders in groups of 32 threads, while the console uses 64.
+  These fixes let more of the game's shaders work on NVIDIA. They also stop a
+  crash: constant buffers larger than 64 KiB made the card stop with
+  `0x887A0001`.
+- **A performance overlay** by zm0kie (from Neptune), added by soldsawn. It
+  shows fps, frame time, CPU and GPU use. Press **F10** to show or hide it.
+- **Two small changes of this fork:**
+  - Scripted keys (`VICTORY_KEYS`) now also move the sticks and triggers
+    when a real controller is connected. This lets an automatic test walk
+    and turn the camera.
+  - `VICTORY_WIDE_THREADS` sets how many threads refresh memory.
+
+## Build and run
+
+You need Windows 10 or 11 (x64), a CPU with AVX2, a Direct3D 12 card with
+shader model 6.6 and mesh shaders, the Rust toolchain (`rustup`; the version is
+pinned in `rust-toolchain.toml`), and the MSVC C++ build tools with a Windows
+SDK.
+
+```powershell
+cargo build --release --locked -p victory
+```
+
+Then set where your files are. Keep the cache and save folders outside this
+repository.
+
+```powershell
+$env:VICTORY_GAME_DIR  = 'D:\Games\MyDump'          # your own copy of the game
+$env:VICTORY_CACHE_DIR = 'D:\victory-data\cache'    # translated shaders and pipelines
+$env:VICTORY_DATA_DIR  = 'D:\victory-data\data'     # saves
+```
+
+Translate the shaders once (a few minutes), then start the game:
+
+```powershell
+target\release\victory.exe shaders "$env:VICTORY_GAME_DIR\shaders.rpf"
+target\release\victory.exe run "$env:VICTORY_GAME_DIR\game_scarlett_master.exe" --console series-s --execute
+```
+
+`Play-VIctory.cmd pareto-residency` (described below) also works with this
+build and sets cool_fox's own settings.
+
+## The most important setting on NVIDIA: game memory in VRAM
+
+On the console, the CPU and the GPU share the same memory. On a PC they do
+not. By default, the game's vertex, index and constant data stay in system RAM,
+and the graphics card reads them over PCIe for every draw. That is slow.
+
+If **Resizable BAR** is on in your BIOS, the CPU can write this data straight
+into the card's memory (VRAM):
+
+```powershell
+$env:VICTORY_WINDOWS_BAR_MB  = '2048'   # put up to 2 GB of game memory in VRAM
+$env:VICTORY_CARD_WINDOWS_MB = '1024'   # above that, keep a copy in VRAM
+```
+
+The log line `card memory the CPU maps supported=true` tells you that it works
+on your PC.
+
+Results on one PC (Ryzen 5 9600X, RTX 5080 16 GB on PCIe 4.0, 32 GB DDR5,
+Series S profile). The character walks in the world for 4 minutes, and the
+table shows the median:
+
+| | fps | ms per frame | time waiting for the card |
+|---|---|---|---|
+| Without (3 runs) | 7.0 to 8.5 | 118 to 142 | 61 to 66 ms |
+| With (3 runs) | 17.1 to 19.2 | 53 to 59 | 0 ms |
+
+With this setting on, the CPU becomes the limit. One thread prepares the work
+for the card and needs about 45 ms per frame.
+
+These did **not** change the result on that PC: more threads for copies or
+refreshes, `VICTORY_WAIT_RESIDENT=0`, `VICTORY_WIDE_SPIN`,
+`VICTORY_LATE_WAIT_LISTS=512`, 4 GB in VRAM instead of 2, and high process
+priority. `VICTORY_WAVE_WIDE=1` crashed the card (`0x887A0004`).
+
+## Other settings used for a 12-thread CPU
+
+```powershell
+$env:VICTORY_THIN_THREADS  = '6'
+$env:VICTORY_JOIN_PARTS    = '6'
+$env:VICTORY_UNDER_THREADS = '4'
+$env:VICTORY_VIEW_THREADS  = '4'
+$env:VICTORY_HOST_MAX_WAVE = '32'      # NVIDIA: groups of 32 threads
+$env:VICTORY_PIPELINE_BOOK = '1'       # remember which pipelines the game used
+$env:VICTORY_PIPELINE_WAIT_MS = '2500' # a frame waits at most 2.5 s for a pipeline
+```
+
+With `VICTORY_PIPELINE_BOOK=1`, run `target\release\victory.exe warm --used`
+before playing. It prepares the pipelines from earlier sessions, so the game
+stutters less each time.
+
+## Licence
+
+GPL-3.0-or-later, as VIctory. See [LICENSE](LICENSE). One file is not covered:
+`crates/victory-formats/src/bcpack-tables.bin`, the tables of the BCPack format,
+which upstream VIctory ships as an exception. See
+[docs/asset-policy.md](docs/asset-policy.md).
+
+## Credits
+
+- [VIctory](https://github.com/Marvisak/VIctory) by Marvisak and its contributors.
+- [cool_fox](https://github.com/junikka/cool_fox) by codec_d, and the forks it
+  is built on (credited below).
+- Massive-Adrian and [soldsawn](https://github.com/soldsawn/victory-nvidia-8gb)
+  for the NVIDIA fixes.
+- zm0kie (Neptune) for the overlay.
+- This fork's changes were made with [Claude Code](https://claude.com/claude-code).
+
+---
+
+*Everything below is the upstream README.*
+
+---
 
 ## Run the codec_d Windows build
 

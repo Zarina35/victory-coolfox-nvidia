@@ -21,6 +21,8 @@
 #![allow(non_snake_case)]
 #![allow(clippy::not_unsafe_ptr_arg_deref)]
 
+mod gdeflate;
+
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::ffi::{CStr, c_char, c_void};
@@ -1408,6 +1410,12 @@ fn execute(request: &Request) -> Result<(), HRESULT> {
     }
     let tables = if bc != 0 { Some(bcpack_tables()?) } else { None };
     let source = read_source(request).map_err(|hr| fail(hr, "reading the source"))?;
+    // A chunk held by the GDeflate pack (`VICTORY_GDEFLATE_PACK`) is decoded
+    // on the card; any other goes on to the CPU decoders below.
+    let flags = u32::from(bc) | if options & ZLIB != 0 { 8 } else { 0 };
+    if let Some(result) = gdeflate::serve(request, &source, flags) {
+        return result.map_err(|hr| fail(hr, "copying a GDeflate chunk"));
+    }
     // The console's order: zlib first, then BCPack.
     let source = if bc != 0 && options & ZLIB != 0 {
         let mut packed = vec![0; request.intermediate_size as usize];

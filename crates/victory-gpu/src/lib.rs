@@ -39,6 +39,13 @@ pub mod frame;
 mod book;
 #[cfg(windows)]
 mod host;
+/// The host's D3D12 device, for the optional GDeflate bridge
+/// (`victory-hle`'s `dstorage::gdeflate`), which decodes on the card.
+#[cfg(windows)]
+pub fn storage_device() -> Option<*mut std::ffi::c_void> {
+    use windows::core::Interface;
+    host::host().map(|host| host.device.as_raw())
+}
 #[cfg(windows)]
 mod overlay;
 #[cfg(windows)]

@@ -15,43 +15,119 @@ game's developer or publisher.
   These fixes let more of the game's shaders work on NVIDIA. They also stop a
   crash: constant buffers larger than 64 KiB made the card stop with
   `0x887A0001`.
-- **A performance overlay** by zm0kie (from Neptune), added by soldsawn. It
-  shows fps, frame time, CPU and GPU use. Press **F10** to show or hide it.
-- **Two small changes of this fork:**
-  - Scripted keys (`VICTORY_KEYS`) now also move the sticks and triggers
-    when a real controller is connected. This lets an automatic test walk
-    and turn the camera.
-  - `VICTORY_WIDE_THREADS` sets how many threads refresh memory.
+- **A launcher for NVIDIA cards**, `scripts\play-nvidia.ps1`. It sets
+  everything below and adapts the thread and VRAM settings to your PC.
+- **A performance overlay** by zm0kie (from Neptune), added by soldsawn. It is
+  **off by default**: on the test PC it cost about 4 ms per frame and made
+  frame times less even. Turn it on with `-Overlay` (or `VICTORY_OVERLAY=1`),
+  then press **F10** to show or hide it. The fps is always in the window title.
+- **A frame pacing line in the log** every 5 seconds: median, p95, p99 and
+  worst time between two frames (log level `info`).
+- **Optional GDeflate** decoding on the card, ported from
+  [Neptune-GDeflate](https://github.com/dudegio/Neptune-GDeflate). Off unless
+  `VICTORY_GDEFLATE_PACK` names a pack made with Neptune's tools. On the test
+  PC it was slower (13 fps instead of 18) and textures showed up later, so it
+  is not recommended for now.
+- **Two small changes for testing:** scripted keys (`VICTORY_KEYS`) also move
+  the sticks when a real controller is connected, and `VICTORY_WIDE_THREADS`
+  sets how many threads refresh memory.
 
-## Build and run
+## Build
 
 You need Windows 10 or 11 (x64), a CPU with AVX2, a Direct3D 12 card with
 shader model 6.6 and mesh shaders, the Rust toolchain (`rustup`; the version is
 pinned in `rust-toolchain.toml`), and the MSVC C++ build tools with a Windows
-SDK.
+SDK. From this folder:
 
 ```powershell
 cargo build --release --locked -p victory
 ```
 
-Then set where your files are. Keep the cache and save folders outside this
-repository.
+## Run: the easy way
+
+Turn on **Resizable BAR** in your BIOS first (see below). Then, from this
+folder:
 
 ```powershell
-$env:VICTORY_GAME_DIR  = 'D:\Games\MyDump'          # your own copy of the game
+powershell -ExecutionPolicy Bypass -File .\scripts\play-nvidia.ps1 -Game 'D:\Games\MyDump'
+```
+
+`-Game` is the **folder** of your own dump, the one that contains
+`game_scarlett_master.exe` and `shaders.rpf` (not the exe itself).
+
+The launcher translates the shaders (a few minutes the first time, seconds
+after), prepares the pipelines from your earlier sessions, then starts the game
+in the Series S profile. It counts your CPU threads and reads your card's VRAM
+with `nvidia-smi` to choose the settings.
+
+| Option | What it does |
+|---|---|
+| `-Cache 'D:\victory-data\cache'` | Where translated shaders and pipelines go (default `%LOCALAPPDATA%\victory\cache`) |
+| `-Data 'D:\victory-data\data'` | Where saves go (default `%LOCALAPPDATA%\victory\data`) |
+| `-BarMB 1024` | How much game memory goes to VRAM through Resizable BAR (default 2048 on cards with 12 GB or more, 1024 below; 0 turns it off) |
+| `-CardCopy` | Also keep a 1 GB copy in VRAM. Only if you have VRAM to spare |
+| `-Overlay` | The performance overlay (F10) |
+| `-NoWarm` | Skip the shader and pipeline steps |
+| `-More @{ VICTORY_LOG = 'info' }` | Any other setting |
+
+## Run: setting everything yourself
+
+Set everything first, then translate the shaders, then start the game, all in
+**one** PowerShell window (the settings are lost in a new window). Do not mix
+this with `Play-VIctory.cmd`: it is cool_fox's own launcher and the block below
+already has its settings.
+
+```powershell
+# Where your files are
+$env:VICTORY_GAME_DIR  = 'D:\Games\MyDump'          # the folder with game_scarlett_master.exe
 $env:VICTORY_CACHE_DIR = 'D:\victory-data\cache'    # translated shaders and pipelines
 $env:VICTORY_DATA_DIR  = 'D:\victory-data\data'     # saves
-```
 
-Translate the shaders once (a few minutes), then start the game:
+# cool_fox's settings (the same as Play-VIctory.cmd)
+$env:VICTORY_AMBIENT_AIR = '1.5'
+$env:VICTORY_AMBIENT = '0.8'
+$env:VICTORY_TEXTURE_NO_WAIT = '1'
+$env:VICTORY_RELAY = '2'
+$env:VICTORY_WIDE_BACK = '1'
+$env:VICTORY_CARD_REHASH_RUNS = '1'
+$env:VICTORY_JOIN_COPIES = '1'
+$env:VICTORY_INDIRECT_WINDOW = '1'
+$env:VICTORY_RELAY_COPY = '1'
+$env:VICTORY_CARD_STEPS = '2'
+$env:VICTORY_INDIRECT_BATCH = '2'
+$env:VICTORY_MAP_THREADS = '1'
+$env:VICTORY_CARD_AWAKE = '1'
+$env:VICTORY_SHOW_AFTER = '1'
+$env:VICTORY_THIN = '1'
+$env:VICTORY_UPLOAD_AHEAD = '1'
+$env:VICTORY_LEVELS_ON_DEMAND = '1'
+$env:VICTORY_CARD_BUFFERS_MIN_KB = '64'
+$env:VICTORY_LOG = 'warn'
 
-```powershell
+# Threads: 6 and 6 for a 12-thread CPU, 8 and 8 for more
+$env:VICTORY_THIN_THREADS  = '6'
+$env:VICTORY_JOIN_PARTS    = '6'
+$env:VICTORY_UNDER_THREADS = '4'
+$env:VICTORY_VIEW_THREADS  = '4'
+
+# NVIDIA: groups of 32 threads
+$env:VICTORY_HOST_MAX_WAVE = '32'
+
+# Game memory in VRAM through Resizable BAR: 2048 for 12 GB cards or more, 1024 for 8 GB
+$env:VICTORY_WINDOWS_BAR_MB  = '2048'
+$env:VICTORY_CARD_WINDOWS_MB = '0'
+
+# Fewer stutters from one session to the next
+$env:VICTORY_PIPELINE_BOOK = '1'
+$env:VICTORY_PIPELINE_WAIT_MS = '2500'
+
+# First time, and after each update
 target\release\victory.exe shaders "$env:VICTORY_GAME_DIR\shaders.rpf"
+target\release\victory.exe warm --used
+
+# Start the game
 target\release\victory.exe run "$env:VICTORY_GAME_DIR\game_scarlett_master.exe" --console series-s --execute
 ```
-
-`Play-VIctory.cmd pareto-residency` (described below) also works with this
-build and sets cool_fox's own settings.
 
 ## The most important setting on NVIDIA: game memory in VRAM
 
@@ -60,15 +136,10 @@ not. By default, the game's vertex, index and constant data stay in system RAM,
 and the graphics card reads them over PCIe for every draw. That is slow.
 
 If **Resizable BAR** is on in your BIOS, the CPU can write this data straight
-into the card's memory (VRAM):
-
-```powershell
-$env:VICTORY_WINDOWS_BAR_MB  = '2048'   # put up to 2 GB of game memory in VRAM
-$env:VICTORY_CARD_WINDOWS_MB = '1024'   # above that, keep a copy in VRAM
-```
-
-The log line `card memory the CPU maps supported=true` tells you that it works
-on your PC.
+into the card's memory (VRAM). That is `VICTORY_WINDOWS_BAR_MB`. The log line
+`card memory the CPU maps supported=true` tells you that it works on your PC.
+Intel 10th and 11th gen boards (Z490, Z590) often need a BIOS update for
+Resizable BAR.
 
 Results on one PC (Ryzen 5 9600X, RTX 5080 16 GB on PCIe 4.0, 32 GB DDR5,
 Series S profile). The character walks in the world for 4 minutes, and the
@@ -78,30 +149,39 @@ table shows the median:
 |---|---|---|---|
 | Without (3 runs) | 7.0 to 8.5 | 118 to 142 | 61 to 66 ms |
 | With (3 runs) | 17.1 to 19.2 | 53 to 59 | 0 ms |
+| With, overlay off (2 runs) | 18.9 | 51 to 52 | 0 ms |
 
 With this setting on, the CPU becomes the limit. One thread prepares the work
 for the card and needs about 45 ms per frame.
 
-These did **not** change the result on that PC: more threads for copies or
+**Watch your VRAM.** The game alone uses 12 to 14 GB on a 16 GB card. When the
+card is full, textures wait and objects show up black or without detail (the
+log says `the card has no room for more; they wait`). If that happens:
+
+- keep `VICTORY_CARD_WINDOWS_MB` at 0 (the 1 GB extra copy is the first thing
+  to drop),
+- lower `VICTORY_WINDOWS_BAR_MB` (1024 on 8 GB cards, 512 if it is still full),
+- close browsers and overlays while playing (browser tabs, the NVIDIA App
+  overlay, Discord with hardware acceleration all use VRAM).
+
+These did **not** change the result on the test PC: more threads for copies or
 refreshes, `VICTORY_WAIT_RESIDENT=0`, `VICTORY_WIDE_SPIN`,
 `VICTORY_LATE_WAIT_LISTS=512`, 4 GB in VRAM instead of 2, and high process
 priority. `VICTORY_WAVE_WIDE=1` crashed the card (`0x887A0004`).
 
-## Other settings used for a 12-thread CPU
+## Saves
 
-```powershell
-$env:VICTORY_THIN_THREADS  = '6'
-$env:VICTORY_JOIN_PARTS    = '6'
-$env:VICTORY_UNDER_THREADS = '4'
-$env:VICTORY_VIEW_THREADS  = '4'
-$env:VICTORY_HOST_MAX_WAVE = '32'      # NVIDIA: groups of 32 threads
-$env:VICTORY_PIPELINE_BOOK = '1'       # remember which pipelines the game used
-$env:VICTORY_PIPELINE_WAIT_MS = '2500' # a frame waits at most 2.5 s for a pipeline
-```
+Saves are in `VICTORY_DATA_DIR` (default `%LOCALAPPDATA%\victory\data`), in the
+folder `7952987A`. To use a save someone shared, close the game and copy their
+`7952987A` folder there, so you get `...\data\7952987A\saves\...`.
 
-With `VICTORY_PIPELINE_BOOK=1`, run `target\release\victory.exe warm --used`
-before playing. It prepares the pipelines from earlier sessions, so the game
-stutters less each time.
+## Known issues
+
+- Some leaves, blinds and skin can look purple in the lighting pass. It is
+  reported upstream as
+  [Marvisak/VIctory#3279](https://github.com/Marvisak/VIctory/issues/3279) and
+  not fixed yet.
+- Shadows are very dark in some places.
 
 ## Licence
 
@@ -118,6 +198,7 @@ which upstream VIctory ships as an exception. See
 - Massive-Adrian and [soldsawn](https://github.com/soldsawn/victory-nvidia-8gb)
   for the NVIDIA fixes.
 - zm0kie (Neptune) for the overlay.
+- dudegio and SomewhereHigh (Neptune-GDeflate) for the GDeflate path.
 - This fork's changes were made with [Claude Code](https://claude.com/claude-code).
 
 ---

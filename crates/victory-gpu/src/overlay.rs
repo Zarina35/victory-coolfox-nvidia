@@ -1,8 +1,9 @@
 //! Performance overlay (adapted from zm0kie's Neptune overlay): a small rounded, translucent
 //! panel (per-pixel alpha through `UpdateLayeredWindow`) in a click-through, topmost tool window
 //! at the game window's client-area top-left, on a thread of its own, refreshed twice a second.
-//! `VICTORY_OVERLAY=0`: off. F10 shows and hides it while one of this process's windows is in
-//! front. Not for exclusive fullscreen (the swap chain is windowed, flip model, so a topmost
+//! Off by default: `VICTORY_OVERLAY=1` turns it on (measured on a 9600X / RTX 5080: about 4 ms a
+//! frame and less even frame pacing with it; the window's caption shows fps either way). F10
+//! shows and hides it while one of this process's windows is in front. Not for exclusive fullscreen (the swap chain is windowed, flip model, so a topmost
 //! window above it is composed as usual).
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -99,7 +100,7 @@ fn frame_figures() -> (f64, f64) {
 /// Starts the overlay thread for the game window `hwnd` (the first call only).
 pub(crate) fn start(hwnd: windows::Win32::Foundation::HWND, adapter: Option<IDXGIAdapter3>) {
     static ONCE: Once = Once::new();
-    if std::env::var_os("VICTORY_OVERLAY").is_some_and(|v| v == "0") {
+    if !std::env::var_os("VICTORY_OVERLAY").is_some_and(|v| v == "1") {
         return;
     }
     let game = hwnd.0 as usize;
@@ -567,7 +568,7 @@ fn run(game: HWND, adapter: Option<IDXGIAdapter3>) {
             tracing::warn!("overlay window not created");
             return;
         }
-        tracing::info!(gpu = %gpu_name, "overlay on (VICTORY_OVERLAY=0 turns it off)");
+        tracing::info!(gpu = %gpu_name, "overlay on (VICTORY_OVERLAY=1; off by default)");
         let mut cpu = Cpu(0, 0);
         cpu.percent();
         let gpu = Gpu3d::new();

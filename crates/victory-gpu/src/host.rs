@@ -8668,6 +8668,10 @@ struct Meter {
     logged: std::time::Instant,
     /// The caption the window had, once read.
     caption: Option<Vec<u16>>,
+    /// Frame pacing: when the last frame was presented, and the intervals
+    /// between presents since the last 5-second line (ms).
+    last_present: Option<std::time::Instant>,
+    intervals: Vec<f32>,
 }
 
 impl Meter {
@@ -8681,6 +8685,8 @@ impl Meter {
             drawn: crate::draw::drawn(),
             logged: now,
             caption: None,
+            last_present: None,
+            intervals: Vec::with_capacity(1024),
         }
     }
 
@@ -8700,6 +8706,12 @@ impl Meter {
         #[cfg(feature = "diagnostics")]
         {
             self.copy_stats_frames += 1;
+        }
+        let now = std::time::Instant::now();
+        if let Some(last) = self.last_present.replace(now)
+            && self.intervals.len() < 8192
+        {
+            self.intervals.push((now - last).as_secs_f32() * 1000.0);
         }
         let elapsed = self.since.elapsed();
         if elapsed < std::time::Duration::from_secs(1) {
@@ -8800,6 +8812,24 @@ impl Meter {
         let drops = crate::pipeline::take_drops();
         if self.logged.elapsed() >= std::time::Duration::from_secs(5) {
             self.logged = std::time::Instant::now();
+            // Frame pacing over the frames since the last line: the median,
+            // the slow tail and the worst gap between two presents.
+            if !self.intervals.is_empty() {
+                let mut v = std::mem::take(&mut self.intervals);
+                v.sort_by(f32::total_cmp);
+                let at = |q: f64| v[((v.len() - 1) as f64 * q).round() as usize];
+                let slow = v.iter().filter(|&&x| x > 2.0 * at(0.5)).count();
+                tracing::info!(
+                    "frame pacing: median {:.1} ms, p95 {:.1} ms, p99 {:.1} ms, worst {:.1} ms, {slow} of {} frames over twice the median",
+                    at(0.5),
+                    at(0.95),
+                    at(0.99),
+                    v[v.len() - 1],
+                    v.len()
+                );
+                self.intervals = v;
+                self.intervals.clear();
+            }
             tracing::info!(
                 "placed texture views: {} writes of another view of the texture a slot showed (it kept the old view until the new was made)",
                 crate::descriptor::host::KEPT_VIEWS.load(Ordering::Relaxed)
